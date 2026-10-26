@@ -48,6 +48,8 @@ func init() {
 		func(s sta) float64 { return float64(s.Uptime) })
 }
 
+var snrDesc = prometheus.NewDesc("omada_station_signal_noise_ratio_db", "Client signal-to-noise ratio reported by Omada, in dB; omitted when unavailable", []string{"station", "name", "ap_address", "ap_name", "ssid", "site"}, nil)
+
 var stationMetrics []*stationMetric
 
 type stationMetric struct {

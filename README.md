@@ -75,3 +75,44 @@ scrape_configs:
 ## License
 
 MIT — see [LICENSE](LICENSE). Based on [jamessanford/omada-controller-exporter](https://github.com/jamessanford/omada-controller-exporter).
+
+## Connectivity diagnostics
+
+Validated against Controller 6.3.0.111 / EAP610-Outdoor firmware 1.6.7.
+
+- `omada_station_signal_noise_ratio_db`: optional client `snr`, in dB.
+- `omada_station_probe_success`: at least one reply to three ICMP echoes.
+- `omada_station_probe_packet_loss_ratio`: unanswered echoes / 3, in [0, 1].
+- `omada_station_probe_rtt_seconds`: mean successful ICMP RTT, omitted with no replies.
+- `omada_probe_collection_success{site}`: complete probe execution/results; a client
+  ignoring ICMP is a valid result, not a process failure.
+- `omada_collector_success`: all controller API requests succeeded this scrape;
+  partial failures still export available telemetry.
+- `omada_ap_radio_{transmit,receive}_{packets_total,retries_total,dropped_packets_total,errors_total}`:
+  AP radio counters labeled `ap_address`, `ap_name`, `band`, `site`.
+
+AP counters come from `GET /api/v2/sites/{site}/devices` and
+`GET /api/v2/sites/{site}/eaps/{mac}` (`radioTraffic2g`, `radioTraffic5g`,
+`radioTraffic5g2`, `radioTraffic6g`). Missing bands/fields are omitted, never
+fabricated as zeros. Counters reset when the AP restarts; use Prometheus `rate()`.
+Retries are shared AP/radio measurements, not per-client retry counters.
+
+ICMP probes run from the exporter container to active wireless clients with
+private IPv4 addresses. All addresses are probed together with `fping` (included
+in the image), three echoes per client, 200 ms spacing, 500 ms timeout, and a
+3-second process deadline per site. Requires raw ICMP permission (`NET_RAW`,
+available in the current root Docker deployment). Set `OMADA_PROBE_ENABLED=false`
+to disable. A process failure omits client probe results and sets probe collection
+health to zero; it does not fabricate loss values.
+
+ICMP loss measures the full path from the exporter, not 802.11 frame loss.
+Sleeping clients, ICMP filtering, or VLAN firewall rules can cause 100% loss even
+while Wi-Fi works. RTT includes routing and client power-save delays. There are
+no client-offline or ICMP loss alerts because clients are not always on.
+
+Grafana definitions in the parent homelab repo add diagnostic panels and alert on
+RSSI below -75 dBm for 10 minutes, exporter unavailability for 5 minutes, controller
+collection failure for 5 minutes, and probe process failure for 5 minutes.
+
+Validation: `go test -race ./...` and `go vet ./...`; a candidate container is
+scraped against the live controller before promoting the release.

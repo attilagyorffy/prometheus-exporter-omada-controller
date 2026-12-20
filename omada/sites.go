@@ -70,14 +70,22 @@ func dedupeSites(in []*Site) []*Site {
 // Sites returns information about each "site" known to the controller.
 func (c *Client) Sites() ([]*Site, error) {
 	var sites []*Site
+	endpoint := "/api/v2/sites"
 	currentPage := 1
 	for ; currentPage <= maxPages; currentPage++ {
 		var r SitesResult
 		get := func() error {
-			path := fmt.Sprintf("/api/v2/sites?token=%s&currentPage=%d&currentPageSize=100", url.QueryEscape(c.Token()), currentPage)
-			err := c.getJSON(path, &r)
-			if err != nil {
+			query := fmt.Sprintf("?token=%s&currentPage=%d&currentPageSize=100", url.QueryEscape(c.Token()), currentPage)
+			if err := c.getJSON(endpoint+query, &r); err != nil {
 				return err
+			}
+			// Omada 6.4 moved the site list to /sites/basic.
+			if r.ErrorCode == -1600 && endpoint == "/api/v2/sites" {
+				endpoint += "/basic"
+				r = SitesResult{}
+				if err := c.getJSON(endpoint+query, &r); err != nil {
+					return err
+				}
 			}
 			if r.ErrorCode == -1200 {
 				return errTokenExpired
